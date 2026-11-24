@@ -182,13 +182,16 @@ func quote(s string) string {
 	return `"` + strings.NewReplacer(`\`, `\\`, `"`, `\"`).Replace(s) + `"`
 }
 
+// errNoTrigger is why findTrigger fails when the target has no trigger that the caller can view.
+var errNoTrigger = errors.New("no auto-deploy trigger")
+
 // findTrigger returns the trigger of the bundle's target, or an error if it has none.
 func findTrigger(ctx context.Context, api *gitwebhooks.API, t trigger) (*gitwebhooks.WebhookTrigger, error) {
 	// The first match is the only one, so stop there: the service pages over all of the
 	// repository's triggers, and the page with the match can still have a next page.
 	found, err := api.ListWebhookTriggers(ctx, gitwebhooks.ListWebhookTriggersRequest{Filter: t.targetFilter()}).Next(ctx)
 	if errors.Is(err, listing.ErrNoMoreItems) {
-		return nil, fmt.Errorf("target %s has no auto-deploy trigger that you can view. Only a trigger's creator and workspace admins can view it. To create one, run: %s", t.target, t.createCommand())
+		return nil, fmt.Errorf("target %s has %w that you can view. Only a trigger's creator and workspace admins can view it. To create one, run: %s", t.target, errNoTrigger, t.createCommand())
 	}
 	if err != nil {
 		return nil, err
