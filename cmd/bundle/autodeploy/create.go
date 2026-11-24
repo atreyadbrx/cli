@@ -19,6 +19,7 @@ import (
 	"github.com/databricks/cli/libs/flags"
 	"github.com/databricks/cli/libs/gitwebhooks"
 	"github.com/databricks/cli/libs/iamutil"
+	"github.com/databricks/databricks-sdk-go/listing"
 	"github.com/spf13/cobra"
 )
 
@@ -46,7 +47,7 @@ Examples:
 	var deployAs string
 	var providerFlag string
 	cmd.Flags().StringVar(&branch, "branch", "", "Branch whose pushes deploy the target. Defaults to bundle.git.branch.")
-	cmd.Flags().StringVar(&deployAs, "deploy-as", "", "Application ID of the service principal to deploy as, or your own email. Defaults to you.")
+	cmd.Flags().StringVar(&deployAs, "deploy-as", "", "Application ID of the service principal to deploy as, or your own email. Defaults to the trigger's current identity, or to you for a new trigger.")
 	cmd.Flags().StringVar(&providerFlag, "git-provider", "", "Git provider of the repository, for hosts other than github.com and dev.azure.com. Case insensitive. Supported values: gitHub, gitHubEnterprise, bitbucketCloud, bitbucketServer, azureDevOpsServices, gitLab, gitLabEnterpriseEdition, awsCodeCommit.")
 
 	cmd.RunE = func(cmd *cobra.Command, args []string) error {
@@ -112,6 +113,15 @@ Examples:
 		if err != nil {
 			return err
 		}
+		identity := deployAsIdentity(deployAs)
+		if identity == nil {
+			// An upsert without deploy_as deploys as the caller, so an update that omits the flag
+			// would move a trigger off its service principal.
+			identity, err = currentDeployAs(ctx, api, t)
+			if err != nil {
+				return err
+			}
+		}
 		resp, err := api.UpsertWebhookTrigger(ctx, gitwebhooks.UpsertWebhookTrigger{
 			RepoURL:     t.repoURL,
 			GitProvider: provider,
@@ -120,7 +130,7 @@ Examples:
 				DabsDeploy: &gitwebhooks.DabsDeployTarget{
 					BundleYmlRepoPath: t.bundlePath,
 					DeploymentMode:    t.target,
-					DeployAs:          deployAsIdentity(deployAs),
+					DeployAs:          identity,
 				},
 			},
 		})
@@ -131,11 +141,11 @@ Examples:
 		if root.OutputType(cmd) == flags.OutputJSON {
 			return cmdio.Render(ctx, resp)
 		}
-		identity := deployAs
-		if identity == "" {
-			identity = "you"
+		deploysAs := "you"
+		if identity != nil {
+			deploysAs = identity.ServicePrincipalClientID + identity.UserEmail
 		}
-		cmdio.LogString(ctx, fmt.Sprintf("Pushes to branch %s now deploy target %s as %s.\nTrigger ID: %s", branch, t.target, identity, resp.TriggerID))
+		cmdio.LogString(ctx, fmt.Sprintf("Pushes to branch %s now deploy target %s as %s.\nTrigger ID: %s", branch, t.target, deploysAs, resp.TriggerID))
 		return nil
 	}
 
@@ -170,6 +180,20 @@ func localVariableOverride(ctx context.Context, cmd *cobra.Command, b *bundle.Bu
 		}
 	}
 	return ""
+}
+
+// currentDeployAs returns the deploy_as of the target's trigger, or nil if it has none or the
+// service doesn't show it. The service shows it only for a service principal other than the caller,
+// and an unset one deploys as the caller already.
+func currentDeployAs(ctx context.Context, api *gitwebhooks.API, t trigger) (*gitwebhooks.DeployAsIdentity, error) {
+	found, err := api.ListWebhookTriggers(ctx, gitwebhooks.ListWebhookTriggersRequest{Filter: t.targetFilter()}).Next(ctx)
+	if errors.Is(err, listing.ErrNoMoreItems) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return found.TriggerConfig.DabsDeploy.DeployAs, nil
 }
 
 // deployAsIdentity returns nil for an empty deployAs, so the service deploys as the caller.
