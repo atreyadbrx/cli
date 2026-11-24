@@ -1,0 +1,41 @@
+# The fake has no runner, so its attempts stay queued. These stubs cover how a failed and a
+# succeeded attempt render. They answer for any trigger, as they only check the output.
+[[Server]]
+Pattern = "GET /api/2.0/git-webhooks/webhook-triggers/{trigger_id}/attempts/11111111-1111-4111-8111-111111111111"
+Response.Body = '''
+{
+  "name": "webhook-triggers/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa/attempts/11111111-1111-4111-8111-111111111111",
+  "trigger_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+  "attempt_id": "11111111-1111-4111-8111-111111111111",
+  "attempt_status": "ATTEMPT_STATUS_FAILED",
+  "error_message": "cannot create job: invalid cluster spec",
+  "resolved_commit_sha": "0123456789abcdef0123456789abcdef01234567",
+  "create_time": "2026-11-24T10:00:00Z",
+  "complete_time": "2026-11-24T10:02:00Z",
+  "dabs_result": {
+    "stage": "STAGE_RUN_BUNDLE_DEPLOY",
+    "run_id": 7012345678901234,
+    "job_id": 7012345678900000
+  }
+}
+'''
+
+[[Server]]
+Pattern = "GET /api/2.0/git-webhooks/webhook-triggers/{trigger_id}/attempts/33333333-3333-4333-8333-333333333333"
+Response.Body = '''
+{
+  "name": "webhook-triggers/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa/attempts/33333333-3333-4333-8333-333333333333",
+  "trigger_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+  "attempt_id": "33333333-3333-4333-8333-333333333333",
+  "attempt_status": "ATTEMPT_STATUS_SUCCEEDED",
+  "resolved_commit_sha": "89abcdef0123456789abcdef0123456789abcdef",
+  "create_time": "2026-11-24T11:00:00Z",
+  "complete_time": "2026-11-24T11:03:00Z",
+  "dabs_result": {
+    "stage": "STAGE_RUN_BUNDLE_DEPLOY",
+    "deployment_version": "deployments/bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb/versions/2",
+    "run_id": 7012345678905678,
+    "job_id": 7012345678900000
+  }
+}
+'''
